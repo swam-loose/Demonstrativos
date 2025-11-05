@@ -1,0 +1,147 @@
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+import warnings
+warnings.filterwarnings("ignore") # Para ignorar warnings comuns de leitura de dados
+
+# ====================================================================
+# FUNÇÃO PARA ANÁLISE DE DISTRIBUIÇÃO
+# ====================================================================
+
+def analisar_distribuicao(serie_dados, nome_base):
+    """Calcula e exibe as principais métricas de Assimetria e Curtose."""
+
+    # Tenta limpar a coluna se for string, se falhar, assume que já é numérica
+    if serie_dados.dtype == 'object':
+        try:
+            # Substitui vírgula por ponto e converte para float (se necessário)
+            serie_dados = serie_dados.str.replace(',', '.', regex=False)
+            serie_dados = pd.to_numeric(serie_dados, errors='coerce').dropna()
+        except AttributeError:
+            # Se não tiver o método .str, já deve ser numérica
+            pass
+        except Exception:
+            # Ignora outros erros e tenta continuar
+            pass
+
+    if serie_dados.empty:
+        print(f"\n--- ERRO: A base '{nome_base}' resultou em dados vazios após a limpeza. ---\n")
+        return
+
+    # --- 1. CÁLCULOS PRINCIPAIS ---
+    media = serie_dados.mean()
+    mediana = serie_dados.median()
+    std = serie_dados.std(ddof=0)
+    assimetria = serie_dados.skew()
+    curtose_excesso = serie_dados.kurtosis()
+    curtose_real = curtose_excesso + 3 # Referência 3.0 para Curtose Real
+
+    # --- 2. INTERPRETAÇÃO ---
+    # Assimetria
+    if assimetria >= -0.5 and assimetria <= 0.5:
+        analise_assimetria = "Simétrica (Média ≈ Mediana)"
+        assimetria_detalhe = "Equilibrada."
+    elif assimetria > 0.5:
+        analise_assimetria = "Positiva (Cauda à Direita)"
+        assimetria_detalhe = "Média > Mediana. Valores altos 'puxam' a cauda."
+    else: # assimetria < -0.5
+        analise_assimetria = "Negativa (Cauda à Esquerda)"
+        assimetria_detalhe = "Média < Mediana. Valores baixos 'puxam' a cauda."
+
+    # Curtose
+    if curtose_real >= 2.5 and curtose_real <= 3.5:
+        analise_curtose = "Mesocúrtica"
+        curtose_detalhe = "Próxima da Normal. Distribuição uniforme."
+    elif curtose_real < 2.5:
+        analise_curtose = "Platicúrtica"
+        curtose_detalhe = "Pico baixo. Dados mais dispersos. Caudas finas."
+    else: # curtose_real > 3.5
+        analise_curtose = "Leptocúrtica"
+        curtose_detalhe = "Pico alto. Dados concentrados no centro. Caudas pesadas (mais outliers)."
+
+    # --- 3. PAINEL DE RESULTADOS (FORMATO DE TEXTO) ---
+
+    print("\n" + "=" * 80)
+    print(f"ANÁLISE DE DISTRIBUIÇÃO: {nome_base}".center(80))
+    print("=" * 80)
+
+    # Tabela com as Métricas
+    print("MÉTRICAS CENTRAIS E DISPERSÃO:")
+    print("-" * 35)
+    print(f" Média:        {media:,.2f}")
+    print(f" Mediana:      {mediana:,.2f}")
+    print(f" Desv. Padrão: {std:,.2f}")
+    print("-" * 35)
+    
+    # Análise de Assimetria
+    print("\nASSIMETRIA (Skewness):")
+    print(f" Valor:        {assimetria:.4f}")
+    print(f" Conclusão:    {analise_assimetria}")
+    print(f" Detalhe:      {assimetria_detalhe}")
+    
+    # Análise de Curtose
+    print("\nCURTOSE (Kurtosis):")
+    print(f" Excesso:      {curtose_excesso:.4f}")
+    print(f" Real (Ref 3.0): {curtose_real:.4f}")
+    print(f" Conclusão:    {analise_curtose}")
+    print(f" Detalhe:      {curtose_detalhe}")
+    print("=" * 80)
+
+    # --- 4. VISUALIZAÇÃO ---
+    
+    # Histograma e KDE
+    plt.figure(figsize=(10, 6))
+    sns.histplot(serie_dados, kde=True, bins=30, color='skyblue', edgecolor='black', stat='density')
+    plt.axvline(media, color='red', linestyle='--', label=f'Média: {media:,.2f}')
+    plt.axvline(mediana, color='green', linestyle=':', label=f'Mediana: {mediana:,.2f}')
+    
+    # Adicionar textos para Assimetria e Curtose
+    plt.text(0.95, 0.95, f'Assimetria: {assimetria:.2f} ({analise_assimetria})', 
+             transform=plt.gca().transAxes, fontsize=10, verticalalignment='top', 
+             horizontalalignment='right', bbox=dict(boxstyle='round,pad=0.3', fc='yellow', alpha=0.5))
+    plt.text(0.95, 0.88, f'Curtose Real: {curtose_real:.2f} ({analise_curtose})', 
+             transform=plt.gca().transAxes, fontsize=10, verticalalignment='top', 
+             horizontalalignment='right', bbox=dict(boxstyle='round,pad=0.3', fc='lightgreen', alpha=0.5))
+             
+    plt.title(f'Distribuição de {nome_base} (Histograma com KDE)', fontsize=14)
+    plt.xlabel(nome_base, fontsize=12)
+    plt.ylabel('Densidade', fontsize=12)
+    plt.legend()
+    plt.grid(axis='y', alpha=0.75)
+    plt.show()
+    
+    # Boxplot
+    plt.figure(figsize=(10, 2))
+    sns.boxplot(x=serie_dados, color='lightcoral')
+    plt.title(f'Boxplot de {nome_base} (Visualização de Outliers)', fontsize=12)
+    plt.xlabel(nome_base, fontsize=12)
+    plt.show()
+
+
+# ====================================================================
+# 1. ANÁLISE DO HISTÓRICO DE AVIAÇÃO
+# ====================================================================
+
+try:
+    pedidos_df = pd.read_csv("Aviacao_Vendas_Historico.csv", sep=';', encoding='latin-1')
+    dados_valor_total = pedidos_df['Quantidade de Produto (mil m³)']
+    analisar_distribuicao(dados_valor_total, 'Quantidade de Produto (mil m³)')
+except FileNotFoundError:
+    print("\n--- ERRO: Arquivo 'Aviacao_Vendas_Historico.csv' não encontrado. ---")
+except KeyError:
+    print("\n--- ERRO: Coluna 'Quantidade de Produto (mil m³)' não encontrada no arquivo Aviacao_Vendas_Historico.csv. ---")
+
+# ====================================================================
+# 2. ANÁLISE DOS PRODUTOS
+# ====================================================================
+
+try:
+    produtos_df = pd.read_csv("vendas_produtos.csv")
+    dados_preco = produtos_df['preco']
+    # Adicionando R$ no nome para o painel de resultados
+    analisar_distribuicao(dados_preco, 'Preço (R$)')
+except FileNotFoundError:
+    print("\n--- ERRO: Arquivo 'vendas_produtos.csv' não encontrado. ---")
+except KeyError:
+    print("\n--- ERRO: Coluna 'preco' não encontrada no arquivo vendas_produtos.csv. ---")
